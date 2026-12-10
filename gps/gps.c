@@ -43,7 +43,7 @@ static void format_unsigned(char *out, size_t size, unsigned long value,
         value /= 10ul;
     } while (value > 0);
 
-    while (n < digits)
+    while (n < digits && n < (int)sizeof tmp - 1)
         tmp[n++] = '0';
 
     if ((size_t)n + 1 > size)
@@ -420,8 +420,8 @@ const char *gps_load_hint(gps_step step, gps_load_error kind)
     }
     if (kind == GPS_LOAD_REFUSED) {
         if (step_is_acc(step))
-            return "USBACC.PRX NEEDS KERNEL MODE";
-        return "USBGPS.PRX NEEDS KERNEL MODE";
+            return "PRX REJECTED BY THIS FIRMWARE";
+        return "PRX REJECTED BY THIS FIRMWARE";
     }
 
     switch (step) {
@@ -429,6 +429,16 @@ const char *gps_load_hint(gps_step step, gps_load_error kind)
     case GPS_STEP_GET_STATE:
     case GPS_STEP_GET_DATA: return "RECEIVER OR DRIVER GONE";
     default: return "CHECK CUSTOM FIRMWARE (ARK-4)";
+    }
+}
+
+const char *gps_receiver_state_text(uint32_t state)
+{
+    switch (state) {
+    case 0: return "NO RECEIVER";
+    case 1: return "NOT A PSP ACCESSORY";
+    case 2: return "RECEIVER STARTING";
+    default: return NULL;
     }
 }
 

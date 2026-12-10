@@ -218,7 +218,11 @@ static void test_messages(void)
     CHECK(strstr(gps_load_hint(GPS_STEP_FLASH_GPS, GPS_LOAD_MISSING),
                  "USBGPS") != NULL);
     CHECK(strstr(gps_load_hint(GPS_STEP_FLASH_ACC, GPS_LOAD_REFUSED),
-                 "KERNEL") != NULL);
+                 "FIRMWARE") != NULL);
+    CHECK_STR(gps_receiver_state_text(0), "NO RECEIVER");
+    CHECK_STR(gps_receiver_state_text(1), "NOT A PSP ACCESSORY");
+    CHECK_STR(gps_receiver_state_text(2), "RECEIVER STARTING");
+    CHECK(gps_receiver_state_text(3) == NULL);
 
     for (int s = GPS_STEP_NONE; s <= GPS_STEP_GET_DATA; s++)
         CHECK(gps_step_name((gps_step)s) != NULL);

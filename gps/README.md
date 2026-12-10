@@ -29,8 +29,10 @@ times.
 `pspmodulemgr.h` says it plainly: `sceKernelLoadModule()` "restricts where it
 can load from (such as from flash0) unless you call it in kernel mode". The
 app-folder fallback needs the same privilege. So `main.c` declares
-`PSP_MODULE_KERNEL` and a kernel main thread. ARK-4 runs kernel-mode EBOOTs
-from `ms0:/PSP/GAME/` (built for 6.60/6.61; this pspdev targets 6.60).
+`PSP_MODULE_KERNEL` and a kernel main thread. ARK-4 documents kernel-mode
+homebrew as supported with 6.60/6.61 builds, launched from `ms0:/PSP/GAME/`
+like any other app; this repo builds against pspdev's 6.60 kernel stubs, the
+same as its other targets.
 
 The first choice, `sceUtilityLoadUsbModule()`, works without that privilege —
 so even a CFW that loads the EBOOT as user mode still gets a working GPS path;
@@ -39,11 +41,12 @@ only the two fallbacks would fail, with their error codes on screen.
 ## The NMEA line
 
 `usbgps.prx` parses the receiver's NMEA sentences inside the firmware. User
-code gets `SceUsbGpsPositionData` from `sceUsbGpsGetData()`; the library has
-no raw-sentence export (the module exports 14 functions, all `sceUsbGps*`,
-and none returns sentences). The line at the bottom is therefore a `$GPGGA`
-sentence **rebuilt** from that struct, with a correctly computed checksum, and
-the screen says so (`NMEA GGA (REBUILT, NOT RAW)`).
+code gets `SceUsbGpsPositionData` from `sceUsbGpsGetData()`; every export of
+the GPS library is a `sceUsbGps*` control or data call and none returns
+sentences. The line at the bottom is therefore a `$GPGGA` sentence **rebuilt**
+from that struct, with a correctly computed checksum, and the screen says so
+(`NMEA GGA (REBUILT, NOT RAW)`). It is drawn at 2× over two rows so it stays
+readable.
 
 Fields the struct does not carry (geoid separation, DGPS age/station) stay
 empty, as NMEA allows.
@@ -54,7 +57,7 @@ empty, as NMEA allows.
 |---|---|
 | Header chip | `FIX`, `NO FIX`, `NO GPS`, `ERROR`, `BOOT` |
 | LAT / LON | DMS at 4× the 3×5 font (about 20 px tall) and decimal degrees below |
-| Stats | `SAT used/in view`, `ALT m`, `SPD km/h`, then `HDOP`, quality, mode and the receiver's UTC time |
+| Stats | `SAT used/in view`, `ALT m`, `SPD km/h`, then `HDOP`, quality, mode and the receiver's UTC time (dashes and a search hint while there is no fix) |
 | Bottom | The rebuilt GGA sentence |
 | Footer | `START = EXIT` and the number of log lines written |
 
@@ -67,9 +70,15 @@ the exact bring-up step plus the return code, for example:
 | Not a GPS accessory | `NO GPS RECEIVER` | `CONNECT PSP-290 TO MINI-USB` |
 | `usbacc.prx` missing | `NO USBACC.PRX` | `FLASH0:/KD/USBACC.PRX NOT FOUND` |
 | `usbgps.prx` missing | `NO USBGPS.PRX` | `FLASH0:/KD/USBGPS.PRX NOT FOUND` |
-| Module rejected | `USBACC.PRX REFUSED` / `USBGPS.PRX REFUSED` | `... NEEDS KERNEL MODE` |
+| Module rejected | `USBACC.PRX REFUSED` / `USBGPS.PRX REFUSED` | `PRX REJECTED BY THIS FIRMWARE` |
 | Driver start failed | `USBACC START FAILED` / `USBGPS START FAILED` | `CHECK CUSTOM FIRMWARE (ARK-4)` |
-| Driver silent mid-run | `GPS DRIVER SILENT` | `RECEIVER OR DRIVER GONE` |
+| Driver silent mid-run | `GPS DRIVER SILENT` / `GPS DATA ERROR` | `RECEIVER OR DRIVER GONE` |
+
+Without a failure step (the driver reports a receiver state below "working"),
+the screen shows `NO GPS RECEIVER` with the state spelled out:
+`NO RECEIVER`, `NOT A PSP ACCESSORY` or `RECEIVER STARTING`.
+
+![NO GPS screen in PPSSPPHeadless, screenshot-only build](../docs/screenshots/gps-nogps.png)
 
 Every one of those also writes a line to the log, with the same step and code.
 
@@ -85,14 +94,17 @@ next rotation, so the pair never exceeds about 64 KiB.
 1. Copy `EBOOT.PBP` to `ms0:/PSP/GAME/PSPGPS/EBOOT.PBP`.
 2. ARK-4 (or another 6.60/6.61 CFW): start it from the XMB or the Custom
    Launcher. It is a kernel-mode EBOOT; no plugin or extra file is needed.
-3. Plug the PSP-290 into the PSP's mini-USB port. The app shows `NO GPS` until
-   `sceUsbGpsOpen()` reports the receiver; the first fix can take a minute
-   outdoors.
+3. Plug the PSP-290 into the PSP's mini-USB port. The app keeps `NO GPS`
+   while `sceUsbGpsGetState()` reports NOT_AVAILABLE or NOT_ACCESSORY, shows
+   `NO FIX` once the receiver is running, and `FIX` when it has a position.
+   The first fix after a cold start is the slow part: keep the puck outdoors
+   with a clear view of the sky.
 4. START exits and unloads both modules and the three drivers.
 
 Optional fallback: if your firmware lacks one of the two modules, copy that
 `.prx` from your own firmware dump next to `EBOOT.PBP` (the app dir it reports
-in the log). The app never writes to flash0.
+in the log). It must be the decrypted module: an encrypted PRX is rejected by
+the loader. The app never writes to flash0.
 
 ## Build and test
 
@@ -111,7 +123,9 @@ with `51.510357 / -0.116773`. To capture the `NO GPS` screen for the docs,
 build with the screenshot-only option, which skips the receiver probe:
 
 ```sh
-psp-cmake ../.. -DGPS_SCREENSHOT_NO_RECEIVER=ON
+mkdir -p build/psp-shot && cd build/psp-shot
+psp-cmake ../.. -DPSP_MEMSIZE=1 -DGPS_SCREENSHOT_NO_RECEIVER=ON
+make psp_gps
 ```
 
 Never ship that build. The real receiver test needs a PSP-2000/3000 with

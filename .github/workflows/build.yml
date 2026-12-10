@@ -36,6 +36,8 @@ jobs:
       - name: PSP build
         run: ./scripts/build.sh
 
+      # gps is a kernel-mode target and imports the *ForKernel libraries on
+      # purpose, so it is deliberately not in this list.
       - name: Verify no *ForKernel imports
         run: |
           set -e

@@ -194,8 +194,8 @@ static void log_printf(const char *fmt, ...)
  * flash0 attempt (the primary one) through *fail_step and *fail_code.
  */
 static int load_subsystem(const char *name, int util_id, gps_step flash_step,
-                          load_kind *kind, SceUID *mod, gps_step *fail_step,
-                          uint32_t *fail_code)
+                          gps_step start_step, load_kind *kind, SceUID *mod,
+                          gps_step *fail_step, uint32_t *fail_code)
 {
     char path[192];
     int r;
@@ -223,7 +223,7 @@ static int load_subsystem(const char *name, int util_id, gps_step flash_step,
             return 0;
         }
         sceKernelUnloadModule((SceUID)r);
-        *fail_step = flash_step;
+        *fail_step = start_step;
         *fail_code = (uint32_t)start;
     } else {
         log_printf("load %s: %s rc=%08X", name, path, (unsigned)r);
@@ -280,22 +280,26 @@ static void bring_up(void)
     int r;
 
     if (load_subsystem("usbacc", PSP_USB_MODULE_ACC, GPS_STEP_FLASH_ACC,
-                       &g_stack.acc_kind, &g_stack.acc_mod, &step,
-                       &code) < 0) {
+                       GPS_STEP_START_ACC, &g_stack.acc_kind,
+                       &g_stack.acc_mod, &step, &code) < 0) {
         fail_step(step, code);
         return;
     }
 
     if (load_subsystem("usbgps", PSP_USB_MODULE_GPS, GPS_STEP_FLASH_GPS,
-                       &g_stack.gps_kind, &g_stack.gps_mod, &step,
-                       &code) < 0) {
+                       GPS_STEP_START_GPS, &g_stack.gps_kind,
+                       &g_stack.gps_mod, &step, &code) < 0) {
         fail_step(step, code);
         return;
     }
 
     r = sceUsbStart(PSP_USBBUS_DRIVERNAME, 0, NULL);
     log_printf("start usb bus: rc=%08X", (unsigned)r);
-    g_stack.bus_started = r >= 0;
+    if (r < 0) {
+        fail_step(GPS_STEP_START_BUS, (uint32_t)r);
+        return;
+    }
+    g_stack.bus_started = 1;
 
     r = sceUsbStart(PSP_USBACC_DRIVERNAME, 0, NULL);
     log_printf("start usbacc: rc=%08X", (unsigned)r);
@@ -571,7 +575,7 @@ static uint32_t status_color(gps_status status)
 static void draw_header(void)
 {
     const char *label = gps_status_label(g_state.status);
-    int scale = 2;
+    int scale = 3;
     float w = (float)font_text_width(label, scale);
     float chip_x = SCREEN_W - 10.0f - w - 16.0f;
 
@@ -580,8 +584,8 @@ static void draw_header(void)
 
     draw_text("PSP-290 GPS", 12.0f, 9.0f, 2, COL_TEXT);
 
-    push_rect(chip_x, 6.0f, w + 16.0f, 18.0f, status_color(g_state.status));
-    draw_text(label, chip_x + 8.0f, 9.0f, scale, 0xFF081018u);
+    push_rect(chip_x, 3.0f, w + 16.0f, 24.0f, status_color(g_state.status));
+    draw_text(label, chip_x + 8.0f, 7.0f, scale, 0xFF081018u);
 }
 
 static void draw_footer(void)
@@ -604,12 +608,12 @@ static void draw_fix_screen(void)
     int dim = COL_DIM;
     int text = COL_TEXT;
 
-    draw_text("LAT", 12.0f, 44.0f, 2, dim);
+    draw_text("LAT", 12.0f, 41.0f, 2, dim);
     draw_text(g_text.lat_dms, 84.0f, 36.0f, 4,
               g_state.fix.valid ? text : dim);
     draw_text(g_text.lat_dec, 84.0f, 62.0f, 2, dim);
 
-    draw_text("LON", 12.0f, 96.0f, 2, dim);
+    draw_text("LON", 12.0f, 93.0f, 2, dim);
     draw_text(g_text.lon_dms, 84.0f, 88.0f, 4,
               g_state.fix.valid ? text : dim);
     draw_text(g_text.lon_dec, 84.0f, 114.0f, 2, dim);
@@ -624,8 +628,29 @@ static void draw_fix_screen(void)
     draw_text("NMEA GGA (REBUILT, NOT RAW)", 12.0f, 200.0f, 1, dim);
 
     if (g_state.nmea[0] != '\0') {
-        int scale = scale_to_fit(g_state.nmea, 2, SCREEN_W - 24);
-        draw_text(g_state.nmea, 12.0f, 212.0f, scale, text);
+        /* The sentence is ~60 characters, so 2x needs two rows. Split at a
+           comma near the middle; each half stays under 33 characters. */
+        char first[40];
+        char second[40];
+        size_t len = strlen(g_state.nmea);
+        size_t cut = len;
+
+        if (len > 33) {
+            cut = 33;
+            while (cut > 12 && g_state.nmea[cut] != ',')
+                cut--;
+            if (cut <= 12)
+                cut = 33;
+        }
+        if (cut >= sizeof first)
+            cut = sizeof first - 1;
+        memcpy(first, g_state.nmea, cut);
+        first[cut] = '\0';
+        snprintf(second, sizeof second, "%s", g_state.nmea + cut);
+
+        draw_text(first, 12.0f, 208.0f, 2, text);
+        if (second[0] != '\0')
+            draw_text(second, 12.0f, 222.0f, 2, text);
     } else {
         draw_text("NO DATA FROM THE RECEIVER", 12.0f, 212.0f, 2, dim);
     }
@@ -643,7 +668,7 @@ static void draw_message_screen(void)
 
     if (g_text.detail[0] != '\0')
         draw_text_centered(g_text.detail, 140.0f,
-                           scale_to_fit(g_text.detail, 1, SCREEN_W - 32),
+                           scale_to_fit(g_text.detail, 2, SCREEN_W - 32),
                            COL_DIM);
 
     draw_text_centered("LOG: PSP/SAVEDATA/PSPGPS/GPS.LOG", 214.0f, 1,
@@ -692,8 +717,11 @@ static void rebuild_text(void)
         snprintf(g_text.lon_dec, sizeof g_text.lon_dec, "----.------");
     }
 
-    snprintf(g_text.sats, sizeof g_text.sats, "SAT %02d/%02d",
-             g_state.fix.sats_used, g_state.fix.sats_view);
+    if (g_state.fix.valid)
+        snprintf(g_text.sats, sizeof g_text.sats, "SAT %02d/%02d",
+                 g_state.fix.sats_used, g_state.fix.sats_view);
+    else
+        snprintf(g_text.sats, sizeof g_text.sats, "%s", "SAT --/--");
 
     if (g_state.fix.valid) {
         char alt[16];
@@ -733,10 +761,13 @@ static void rebuild_text(void)
         ss[2] = '\0';
 
         gps_format_decimal(g_state.fix.hdop, 1, hdop, sizeof hdop);
-        snprintf(g_text.hdop, sizeof g_text.hdop,
-                 "HDOP %.8s  Q %d  M %d  UTC %.2s:%.2s:%.2s",
-                 g_state.fix.valid ? hdop : "--", g_state.fix.quality,
-                 g_state.fix.mode, hh, mm, ss);
+        if (g_state.fix.valid)
+            snprintf(g_text.hdop, sizeof g_text.hdop,
+                     "HDOP %.8s  QUAL %d  MODE %d  UTC %.2s:%.2s:%.2s", hdop,
+                     g_state.fix.quality, g_state.fix.mode, hh, mm, ss);
+        else
+            snprintf(g_text.hdop, sizeof g_text.hdop, "%s",
+                     gps_status_hint(GPS_STATUS_NO_FIX));
     }
 
     if (g_state.status == GPS_STATUS_ERROR) {
@@ -750,19 +781,33 @@ static void rebuild_text(void)
         snprintf(g_text.detail, sizeof g_text.detail, "STEP %s  RC %08X",
                  gps_step_name(step), (unsigned)g_state.error_code);
     } else if (g_state.status == GPS_STATUS_NO_GPS) {
-        snprintf(g_text.headline, sizeof g_text.headline, "%s",
-                 gps_status_headline(GPS_STATUS_NO_GPS));
-        snprintf(g_text.hint, sizeof g_text.hint, "%s",
-                 gps_status_hint(GPS_STATUS_NO_GPS));
-        if (g_state.failed_step == GPS_STEP_OPEN ||
-            g_state.failed_step == GPS_STEP_GET_STATE ||
-            g_state.failed_step == GPS_STEP_GET_DATA)
+        gps_step step = g_state.failed_step;
+
+        if (step == GPS_STEP_OPEN || step == GPS_STEP_GET_STATE ||
+            step == GPS_STEP_GET_DATA) {
+            gps_load_error kind = gps_classify_load_error(g_state.error_code);
+
+            snprintf(g_text.headline, sizeof g_text.headline, "%s",
+                     gps_load_headline(step, kind));
+            snprintf(g_text.hint, sizeof g_text.hint, "%s",
+                     gps_load_hint(step, kind));
             snprintf(g_text.detail, sizeof g_text.detail, "STEP %s  RC %08X",
-                     gps_step_name(g_state.failed_step),
-                     (unsigned)g_state.error_code);
-        else
-            snprintf(g_text.detail, sizeof g_text.detail,
-                     "RECEIVER STATE %u", (unsigned)g_state.error_code);
+                     gps_step_name(step), (unsigned)g_state.error_code);
+        } else {
+            const char *state_text =
+                gps_receiver_state_text(g_state.error_code);
+
+            snprintf(g_text.headline, sizeof g_text.headline, "%s",
+                     gps_status_headline(GPS_STATUS_NO_GPS));
+            snprintf(g_text.hint, sizeof g_text.hint, "%s",
+                     gps_status_hint(GPS_STATUS_NO_GPS));
+            if (state_text != NULL)
+                snprintf(g_text.detail, sizeof g_text.detail, "%s",
+                         state_text);
+            else
+                snprintf(g_text.detail, sizeof g_text.detail,
+                         "RECEIVER STATE %u", (unsigned)g_state.error_code);
+        }
     } else {
         snprintf(g_text.headline, sizeof g_text.headline, "%s",
                  gps_status_headline(g_state.status));

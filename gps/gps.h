@@ -94,6 +94,10 @@ const char *gps_status_label(gps_status status);
 const char *gps_status_headline(gps_status status);
 const char *gps_status_hint(gps_status status);
 
+/* "NO RECEIVER", "NOT A PSP ACCESSORY", "RECEIVER STARTING"; NULL for any
+   other PspUsbGpsState value. */
+const char *gps_receiver_state_text(uint32_t state);
+
 /* Human name of a bring-up step: "USBACC LOAD", "GPS OPEN", ... */
 const char *gps_step_name(gps_step step);
 
@@ -107,7 +111,7 @@ typedef enum {
 
 gps_load_error gps_classify_load_error(uint32_t code);
 
-/* Headline for a failed step, e.g. "NO USBACC.PRX IN FIRMWARE". */
+/* Headline for a failed step, e.g. "NO USBACC.PRX". */
 const char *gps_load_headline(gps_step step, gps_load_error kind);
 const char *gps_load_hint(gps_step step, gps_load_error kind);
 
