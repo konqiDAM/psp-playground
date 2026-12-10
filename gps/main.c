@@ -129,7 +129,7 @@ static void log_close(void)
     }
 }
 
-/* Writes every byte or reports failure; sceIoWrite may come up short. */
+/* Writes as much as it can and returns the number of bytes that made it. */
 static int log_write_bytes(const char *data, int len)
 {
     int done = 0;
@@ -138,10 +138,10 @@ static int log_write_bytes(const char *data, int len)
         int wrote = sceIoWrite(g_log_fd, data + done,
                                (SceSize)(len - done));
         if (wrote <= 0)
-            return 0;
+            break;
         done += wrote;
     }
-    return 1;
+    return done;
 }
 
 static void log_rotate(void)
@@ -192,11 +192,24 @@ static void log_printf(const char *fmt, ...)
     if ((size_t)n >= sizeof buf)
         n = (int)sizeof buf - 1;
 
-    if (!log_write_bytes(buf, n) || !log_write_bytes("\n", 1)) {
-        g_log_failed = 1;
-        return;
+    {
+        int wrote = log_write_bytes(buf, n);
+
+        g_log_bytes += (unsigned long)wrote;
+        if (wrote != n || log_write_bytes("\n", 1) != 1) {
+            /* A half-written record must not merge with the next one.
+               Terminate it if the card lets us, then stop appending for this
+               session and say so in the footer. */
+            (void)log_write_bytes("\n", 1);
+            if (g_log_fd >= 0) {
+                sceIoClose(g_log_fd);
+                g_log_fd = -1;
+            }
+            g_log_failed = 1;
+            return;
+        }
     }
-    g_log_bytes += (unsigned long)n + 1u;
+    g_log_bytes += 1;
     g_log_lines++;
     g_log_failed = 0;
 
