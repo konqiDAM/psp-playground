@@ -15,11 +15,12 @@ are the optional 144×80 PBP menu icons.
 | **WiFi Test** | Low-level connect/status diagnostic |
 | **Memory Test** | Start-to-end user-RAM diagnostic with PASS/FAIL |
 | **Pong** | Minimal 2D game (GU load test) |
+| **GPS Info** | Live coordinates from a Sony PSP-290 receiver |
 | **Screen** | Smallest `pspDebugScreen` app |
 | **HelloLog** | Boot diagnostic with a log file |
 
-All share a hand-coded 3×5 bitmap font. Snake, Cube 3D, Pong, Racing 3D and
-WiFi Connection carry 144×80 PBP menu icons.
+All share a hand-coded 3×5 bitmap font. Snake, Cube 3D, Pong, Racing 3D,
+WiFi Connection and GPS Info carry 144×80 PBP menu icons.
 
 ## Screenshots
 
@@ -80,6 +81,19 @@ first bad address and MB/s. Cross starts/reruns; START aborts cleanly.
 DNS/TCP/gateway/HTTP probes, modal `sceUtilityNetconf`, reconnect supervisor and
 a DOWNLOADS page. Up/Down select, Cross installs/resumes, Square fetches the
 catalog or cancels, Circle exits.
+
+## GPS Info
+
+Live coordinates from a Sony PSP-290 receiver on the mini-USB port: fix state,
+latitude and longitude in decimal degrees and in degrees/minutes/seconds,
+satellites used, altitude, speed and the rebuilt GGA sentence the firmware data
+corresponds to. It writes a bounded log to
+`ms0:/PSP/SAVEDATA/PSPGPS/gps.log`. START exits.
+
+The app loads `usbacc.prx` and `usbgps.prx` from the firmware, falls back to
+copies next to the EBOOT, and names the exact step and return code on screen
+when something is missing. The module load order, the NMEA caveat and the
+install steps are in [gps/README.md](gps/README.md).
 
 ## License
 
