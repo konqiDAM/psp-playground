@@ -13,6 +13,7 @@ target_link_libraries(psp_gps PRIVATE
     pspgu
     pspctrl
     pspkernel
+    psppower
     pspusb
     pspusbgps
     psputility

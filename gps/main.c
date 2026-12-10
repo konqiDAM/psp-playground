@@ -30,6 +30,7 @@
 #include <pspusb.h>
 #include <pspusbacc.h>
 #include <pspusbgps.h>
+#include <psppower.h>
 
 #include <stdarg.h>
 #include <stdint.h>
@@ -99,6 +100,7 @@ static char g_app_dir[128] = "ms0:/PSP/GAME/PSPGPS";
 static SceUID g_log_fd = -1;
 static unsigned long g_log_bytes;
 static unsigned g_log_lines;
+static int g_log_failed;
 
 static gps_status g_logged_status = GPS_STATUS_BOOT;
 static unsigned long g_last_log_ms;
@@ -127,6 +129,21 @@ static void log_close(void)
     }
 }
 
+/* Writes every byte or reports failure; sceIoWrite may come up short. */
+static int log_write_bytes(const char *data, int len)
+{
+    int done = 0;
+
+    while (done < len) {
+        int wrote = sceIoWrite(g_log_fd, data + done,
+                               (SceSize)(len - done));
+        if (wrote <= 0)
+            return 0;
+        done += wrote;
+    }
+    return 1;
+}
+
 static void log_rotate(void)
 {
     log_close();
@@ -135,6 +152,7 @@ static void log_rotate(void)
     g_log_fd = sceIoOpen(LOG_PATH, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC,
                          0777);
     g_log_bytes = 0;
+    g_log_failed = 0;
 }
 
 static void log_open(void)
@@ -149,6 +167,7 @@ static void log_open(void)
     if (g_log_fd < 0)
         return;
 
+    g_log_failed = 0;
     if (sceIoGetstat(LOG_PATH, &st) >= 0) {
         g_log_bytes = (unsigned long)st.st_size;
         if (gps_log_should_rotate(g_log_bytes, GPS_LOG_CAP))
@@ -173,10 +192,13 @@ static void log_printf(const char *fmt, ...)
     if ((size_t)n >= sizeof buf)
         n = (int)sizeof buf - 1;
 
-    sceIoWrite(g_log_fd, buf, (SceSize)n);
-    sceIoWrite(g_log_fd, "\n", 1);
+    if (!log_write_bytes(buf, n) || !log_write_bytes("\n", 1)) {
+        g_log_failed = 1;
+        return;
+    }
     g_log_bytes += (unsigned long)n + 1u;
     g_log_lines++;
+    g_log_failed = 0;
 
     if (gps_log_should_rotate(g_log_bytes, GPS_LOG_CAP))
         log_rotate();
@@ -817,7 +839,7 @@ static void rebuild_text(void)
     }
 
     g_state.log_lines = g_log_lines;
-    g_state.log_ok = g_log_fd >= 0;
+    g_state.log_ok = g_log_fd >= 0 && !g_log_failed;
 }
 
 static void render(void)
@@ -838,9 +860,17 @@ static void render(void)
     draw_footer();
 
     if (vert_count > 0) {
-        sceGuDrawArray(GU_SPRITES,
-                       GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
-                       vert_count, 0, verts);
+        /* The GE reads RAM directly, so submit a copy in the uncached GU
+           buffer instead of the cached static array. */
+        size_t bytes = (size_t)vert_count * sizeof(Vtx);
+        Vtx *gu_verts = (Vtx *)sceGuGetMemory((int)bytes);
+
+        if (gu_verts != NULL) {
+            memcpy(gu_verts, verts, bytes);
+            sceGuDrawArray(GU_SPRITES,
+                           GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
+                           vert_count, 0, gu_verts);
+        }
     }
 
     sceGuFinish();
@@ -902,6 +932,7 @@ static void derive_app_dir(int argc, char *argv[])
 int main(int argc, char *argv[])
 {
     unsigned long last_poll = 0;
+    unsigned long last_tick = 0;
 
     derive_app_dir(argc, argv);
     setup_callbacks();
@@ -938,6 +969,14 @@ int main(int argc, char *argv[])
         }
 
         now_ms = (unsigned long)(sceKernelGetSystemTimeLow() / 1000u);
+
+        /* Waiting for a cold fix produces no input for minutes; keep the
+           display and the system awake while this screen is up. */
+        if (last_tick == 0 || now_ms - last_tick >= 1000u) {
+            scePowerTick(PSP_POWER_TICK_ALL);
+            last_tick = now_ms;
+        }
+
         if (now_ms - last_poll >= 200u || last_poll == 0) {
             poll_gps();
             log_state_if_due(now_ms);
