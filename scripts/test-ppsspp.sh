@@ -114,5 +114,6 @@ run_app cube3d build/psp/cube3d/EBOOT.PBP 6 "Cube 3D"
 run_app memtest build/psp/memtest/EBOOT.PBP 20 "Memory Test" 5.0 4
 run_app racing build/psp/racing/EBOOT.PBP 8 "Racing 3D" 5.0 4 "0.2:0x4000:0.2"
 run_app wifi build/psp/wifi/EBOOT.PBP 8 "WiFi Connection" 1.0 2
+run_app gps build/psp/gps/EBOOT.PBP 4 "GPS Info" 1.0 3
 
 echo "PASS"

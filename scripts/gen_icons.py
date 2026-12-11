@@ -172,6 +172,27 @@ def make_wifi():
     circle(px, 118, 18, 5, (80, 240, 120), fill=True)
     return px
 
+def make_gps():
+    px = new_canvas((6, 14, 22))
+    fill_rect(px, 0, 0, W, 3, (20, 60, 90))
+    fill_rect(px, 0, H-3, W, 3, (20, 60, 90))
+    fill_rect(px, 0, 0, 3, H, (20, 60, 90))
+    fill_rect(px, W-3, 0, 3, H, (20, 60, 90))
+    # Location pin.
+    circle(px, 56, 34, 17, (60, 220, 130), fill=True)
+    for y in range(34, 66):
+        half = int((66 - y) * 17 / 32)
+        fill_rect(px, 56 - half, y, half * 2 + 1, 1, (60, 220, 130))
+    circle(px, 56, 34, 7, (6, 14, 22), fill=True)
+    # Signal arcs, as if coming from the receiver.
+    for r in (10, 20, 30):
+        for x in range(-r, r + 1):
+            y = int((r * r - x * x) ** 0.5)
+            put(px, 112 + x, 66 - y, (255, 196, 80))
+            put(px, 112 + x, 65 - y, (255, 196, 80))
+    circle(px, 112, 66, 5, (255, 196, 80), fill=True)
+    return px
+
 def main():
     base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
     os.makedirs(base, exist_ok=True)
@@ -181,6 +202,7 @@ def main():
         "icon_racing.png": make_racing,
         "icon_pong.png": make_pong,
         "icon_wifi.png": make_wifi,
+        "icon_gps.png": make_gps,
     }
     for name, fn in icons.items():
         px = fn()

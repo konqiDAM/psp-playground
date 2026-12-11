@@ -12,6 +12,10 @@ cc -std=c99 -Wall -Wextra -Werror -Imemtest \
    memtest/host_test.c memtest/memtest.c -o build/host/test_memtest
 ./build/host/test_memtest
 
+cc -std=c99 -Wall -Wextra -Werror -Igps \
+   tests/test_gps.c gps/gps.c -o build/host/test_gps
+./build/host/test_gps
+
 cc -std=c99 -Wall -Wextra -Werror -Iracing \
    tests/test_racing.c racing/physics.c racing/road.c -lm \
    -o build/host/test_racing

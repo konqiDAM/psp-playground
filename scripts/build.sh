@@ -20,4 +20,5 @@ make -j"$(nproc)"
 
 echo
 ls -l EBOOT.PBP cube3d/EBOOT.PBP racing/EBOOT.PBP memtest/EBOOT.PBP \
-      screen/EBOOT.PBP pong/EBOOT.PBP wifi-test/EBOOT.PBP wifi/EBOOT.PBP
+      screen/EBOOT.PBP pong/EBOOT.PBP gps/EBOOT.PBP wifi-test/EBOOT.PBP \
+      wifi/EBOOT.PBP

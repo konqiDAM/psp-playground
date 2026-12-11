@@ -36,6 +36,8 @@ jobs:
       - name: PSP build
         run: ./scripts/build.sh
 
+      # gps is a kernel-mode target and imports the *ForKernel libraries on
+      # purpose, so it is deliberately not in this list.
       - name: Verify no *ForKernel imports
         run: |
           set -e
@@ -68,6 +70,7 @@ jobs:
             build/psp/memtest/EBOOT.PBP
             build/psp/screen/EBOOT.PBP
             build/psp/pong/EBOOT.PBP
+            build/psp/gps/EBOOT.PBP
             build/psp/wifi-test/EBOOT.PBP
             build/psp/wifi/EBOOT.PBP
           retention-days: 30
@@ -97,6 +100,7 @@ jobs:
               */memtest/*) name=memtest ;;
               */screen/*)  name=screen ;;
               */pong/*)    name=pong ;;
+              */gps/*)     name=gps ;;
               */wifi-test/*) name=wifi-test ;;
               */wifi/*)    name=wifi ;;
               *)           name=snake ;;
